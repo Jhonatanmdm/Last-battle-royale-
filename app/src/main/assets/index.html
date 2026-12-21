@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Last Battle Royale 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #070a11; touch-action: none; font-family: system-ui, sans-serif;
+    }
+    #gameCanvas {
+      width: 100vw; height: 100vh; display: block;
+    }
+    #hitFlash {
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(circle, rgba(239,68,68,0) 50%, rgba(239,68,68,0.45) 100%);
+      opacity: 0; transition: opacity 0.12s ease-out;
+    }
+    #hitMarker {
+      position: fixed; left: 50%; top: 50%; width: 28px; height: 28px;
+      transform: translate(-50%, -50%); pointer-events: none; opacity: 0;
+      transition: opacity 0.08s ease-out;
+    }
+    #hitMarker::before, #hitMarker::after {
+      content: ""; position: absolute; left: 50%; top: 50%;
+      width: 24px; height: 2.5px; background: #facc15;
+      box-shadow: 0 0 8px rgba(250,204,21,0.9);
+      transform-origin: center;
+    }
+    #hitMarker::before { transform: translate(-50%, -50%) rotate(45deg); }
+    #hitMarker::after  { transform: translate(-50%, -50%) rotate(-45deg); }
+    #hitMarker.crit::before, #hitMarker.crit::after { background: #ef4444; box-shadow: 0 0 12px #ef4444; }
+    #labelsLayer {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden;
+    }
+    .tag {
+      position: absolute; transform: translate(-50%, -100%);
+      color: #f8fafc; font-size: 11px; font-weight: 700;
+      background: rgba(7,10,17,0.72); border: 1px solid rgba(34,211,238,0.55);
+      border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+      text-shadow: 0 1px 2px #000;
+    }
+    .tag .hpbar {
+      width: 48px; height: 3px; background: rgba(255,255,255,0.18);
+      margin-top: 2px; border-radius: 2px; overflow: hidden;
+    }
+    .tag .hpfill { height: 100%; background: #10b981; }
+    .tag.target { border-color: rgba(245,158,11,0.7); }
+    .tag.target .hpfill { background: #f59e0b; }
+    #errBanner {
+      position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%);
+      background: rgba(239,68,68,0.9); color: #fff; font-size: 11px;
+      padding: 4px 10px; border-radius: 4px; display: none; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <div id="hitFlash"></div>
+  <div id="hitMarker"></div>
+  <div id="labelsLayer"></div>
+  <div id="errBanner"></div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

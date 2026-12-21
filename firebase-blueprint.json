@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile, progression, currency, equipped cosmetics, and preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "callsign": { "type": "string", "description": "Unique uppercase tactical callsign." },
+        "level": { "type": "integer", "description": "Player level." },
+        "xp": { "type": "integer", "description": "Total experience points." },
+        "coins": { "type": "integer", "description": "Soft currency balance." },
+        "gems": { "type": "integer", "description": "Premium currency balance." },
+        "wins": { "type": "integer", "description": "Total matches won." },
+        "matchesPlayed": { "type": "integer", "description": "Total matches played." },
+        "eliminations": { "type": "integer", "description": "Total eliminations." },
+        "selectedCharacterId": { "type": "string", "description": "Equipped operator ID." },
+        "selectedWeaponId": { "type": "string", "description": "Equipped primary weapon ID." },
+        "selectedWeaponSkinId": { "type": "string", "description": "Equipped weapon skin ID." },
+        "ownedCharacterIds": { "type": "array", "description": "Unlocked operator IDs." },
+        "ownedSkinIds": { "type": "array", "description": "Unlocked skin and item IDs." },
+        "graphicsQuality": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "masterVolume": { "type": "number", "description": "Audio volume from 0.0 to 1.0." },
+        "sensitivity": { "type": "number", "description": "Camera sensitivity multiplier." },
+        "autoAimEnabled": { "type": "boolean", "description": "Aim assist toggle." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "callsign", "level", "coins", "gems", "selectedCharacterId", "selectedWeaponId", "selectedWeaponSkinId", "createdAt", "updatedAt"]
+    },
+    "PublicPlayer": {
+      "title": "PublicPlayer",
+      "description": "Public non-PII operator card visible to authenticated players for matchmaking and friends.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "callsign": { "type": "string" },
+        "level": { "type": "integer" },
+        "characterId": { "type": "string" },
+        "weaponSkinId": { "type": "string" },
+        "presence": { "type": "string", "enum": ["LOBBY", "QUEUE", "IN_MATCH", "OFFLINE"] },
+        "discoverable": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "callsign", "level", "characterId", "weaponSkinId", "presence", "discoverable", "createdAt", "updatedAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Saved friend entry scoped under a user.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "callsign": { "type": "string" },
+        "characterId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "displayName", "callsign", "characterId", "createdAt", "updatedAt"]
+    },
+    "MatchRoom": {
+      "title": "MatchRoom",
+      "description": "Online Battle Royale lobby room and live match metadata.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD", "ARENA"] },
+        "mapName": { "type": "string" },
+        "status": { "type": "string", "enum": ["WAITING", "COUNTDOWN", "IN_FLIGHT", "IN_PROGRESS", "FINISHED"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "maxPlayers": { "type": "integer" },
+        "playerIds": { "type": "array" },
+        "planeAngleDeg": { "type": "number" },
+        "zoneCenterX": { "type": "number" },
+        "zoneCenterZ": { "type": "number" },
+        "zoneRadius": { "type": "number" },
+        "countdownEndsMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "roomCode", "mode", "mapName", "status", "visibility", "maxPlayers", "playerIds", "planeAngleDeg", "zoneCenterX", "zoneCenterZ", "zoneRadius", "countdownEndsMs", "createdAt", "updatedAt"]
+    },
+    "RoomPlayer": {
+      "title": "RoomPlayer",
+      "description": "Real-time participant state inside a multiplayer match room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "playerId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "characterId": { "type": "string" },
+        "weaponId": { "type": "string" },
+        "weaponSkinId": { "type": "string" },
+        "teamSlot": { "type": "integer" },
+        "ready": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "phase": { "type": "string", "enum": ["LOBBY", "PLANE", "DROPPING", "GROUND", "ELIMINATED"] },
+        "posX": { "type": "number" },
+        "posY": { "type": "number" },
+        "posZ": { "type": "number" },
+        "yaw": { "type": "number" },
+        "hp": { "type": "integer" },
+        "ammo": { "type": "integer" },
+        "kills": { "type": "integer" },
+        "fireSeq": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "playerId", "displayName", "characterId", "weaponId", "weaponSkinId", "teamSlot", "ready", "visibility", "phase", "posX", "posY", "posZ", "yaw", "hp", "ammo", "kills", "fireSeq", "createdAt", "updatedAt"]
+    },
+    "CombatEvent": {
+      "title": "CombatEvent",
+      "description": "Combat hit, elimination, or quick ping event in a live room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "targetId": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["HIT", "ELIM", "PING", "JOIN", "DROP"] },
+        "damage": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "senderId", "eventType", "damage", "visibility", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user account data, progression, inventory, and settings."
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "FriendEntry" },
+      "description": "Owner-scoped saved friend list."
+    },
+    "/public_players/{userId}": {
+      "schema": { "$ref": "PublicPlayer" },
+      "description": "Public non-PII operator cards for real player search and lobbies."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "MatchRoom" },
+      "description": "Live multiplayer matchmaking rooms and active matches."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "RoomPlayer" },
+      "description": "Real-time participant positions, loadouts, and combat state."
+    },
+    "/rooms/{roomId}/events/{eventId}": {
+      "schema": { "$ref": "CombatEvent" },
+      "description": "Synchronized combat hits, eliminations, and pings."
+    }
+  }
+}

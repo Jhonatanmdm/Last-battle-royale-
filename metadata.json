@@ -1,0 +1,6 @@
+{
+  "name": "Last Battle Royale",
+  "description": "Jogo Battle Royale 3D horizontal para Android com Three.js, lobby 3D interativo, avião de entrada e multiplayer online real via Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
