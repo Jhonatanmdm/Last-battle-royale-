@@ -43,9 +43,9 @@ enum class GameModeOption(
     ),
     TRAINING(
         id = "TRAINING",
-        label = "TREINO 3D LOCAL",
-        shortDesc = "Exploração solo, avião e alvos (sem bots falsos)",
-        maxPlayers = 1,
+        label = "BR COM BOTS",
+        shortDesc = "11 bots com nomes reais • Airdrop e zona segura",
+        maxPlayers = 12,
         teamSize = 1,
         mapName = "Ilha Solaris",
         trainingOnly = true
@@ -96,48 +96,48 @@ data class ShopItemDef(
 object GameCatalog {
     val characters = listOf(
         CharacterDef(
+            id = "chimpanski",
+            name = "J.B. CHIMPANSKI",
+            role = "Astronauta Dourado • 3D GLB",
+            perk = "Modelo 3D oficial com traje espacial dourado",
+            primaryHex = "#262936",
+            accentHex = "#FACC15",
+            armorHex = "#3B4254",
+            priceCoins = 0,
+            rarity = "LENDÁRIO"
+        ),
+        CharacterDef(
             id = "kaelen",
             name = "KAELEN",
             role = "Assalto Tático",
             perk = "+10% velocidade ao recarregar",
             primaryHex = "#1E293B",
-            accentHex = "#F59E0B",
+            accentHex = "#22D3EE",
             armorHex = "#334155",
             priceCoins = 0,
             rarity = "ÉPICO"
         ),
         CharacterDef(
-            id = "nyx",
-            name = "NYX",
-            role = "Reconhecimento",
-            perk = "Passo silencioso e agilidade",
-            primaryHex = "#17192B",
-            accentHex = "#22D3EE",
-            armorHex = "#2A3050",
-            priceCoins = 1200,
+            id = "bonebruiser",
+            name = "BONEBRUISER SCORCH",
+            role = "Guardião Infernal • 3D GLB",
+            perk = "Bundle oficial 3D com armadura em chamas",
+            primaryHex = "#2B1414",
+            accentHex = "#F97316",
+            armorHex = "#451A1A",
+            priceCoins = 0,
             rarity = "LENDÁRIO"
         ),
         CharacterDef(
-            id = "bravo",
-            name = "VULCANO",
-            role = "Vanguarda Pesada",
-            perk = "Estabilidade extra no disparo",
-            primaryHex = "#2D1E18",
-            accentHex = "#FF6B1A",
-            armorHex = "#4B3328",
-            priceCoins = 1800,
-            rarity = "ÉPICO"
-        ),
-        CharacterDef(
-            id = "lyra",
-            name = "LYRA",
-            role = "Especialista Médica",
-            perk = "Recuperação tática otimizada",
-            primaryHex = "#142725",
-            accentHex = "#10B981",
-            armorHex = "#1E3F3B",
-            priceCoins = 2200,
-            rarity = "RARO"
+            id = "defiers_anthem",
+            name = "DEFIER'S ANTHEM",
+            role = "Rebelde Urbano • 3D GLB",
+            perk = "Bundle oficial 3D com estilo street tático",
+            primaryHex = "#1E1B4B",
+            accentHex = "#A855F7",
+            armorHex = "#312E81",
+            priceCoins = 0,
+            rarity = "LENDÁRIO"
         )
     )
 
@@ -232,39 +232,6 @@ object GameCatalog {
             rarity = "LENDÁRIO",
             swatchHex = "#EF4444",
             description = "Chassi esportivo de competição em vermelho vivo."
-        ),
-        ShopItemDef(
-            id = "char_nyx",
-            name = "Operadora NYX",
-            kind = "CHARACTER",
-            targetId = "nyx",
-            priceCoins = 1200,
-            priceGems = 0,
-            rarity = "LENDÁRIO",
-            swatchHex = "#22D3EE",
-            description = "Traje de infiltração com visor ciano."
-        ),
-        ShopItemDef(
-            id = "char_bravo",
-            name = "Operador VULCANO",
-            kind = "CHARACTER",
-            targetId = "bravo",
-            priceCoins = 1800,
-            priceGems = 0,
-            rarity = "ÉPICO",
-            swatchHex = "#FF6B1A",
-            description = "Armadura pesada com núcleo laranja."
-        ),
-        ShopItemDef(
-            id = "char_lyra",
-            name = "Operadora LYRA",
-            kind = "CHARACTER",
-            targetId = "lyra",
-            priceCoins = 2200,
-            priceGems = 0,
-            rarity = "RARO",
-            swatchHex = "#10B981",
-            description = "Uniforme tático esmeralda de suporte."
         )
     )
 

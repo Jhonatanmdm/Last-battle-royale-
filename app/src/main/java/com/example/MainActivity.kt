@@ -40,24 +40,32 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.GameCatalog
+import com.example.data.GameModeOption
 import com.example.data.GameRepository
+import com.example.data.LocalGuestStore
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.ui.AppScreen
 import com.example.ui.ArsenalPanel
 import com.example.ui.AuthScreen
 import com.example.ui.CharactersPanel
+import com.example.ui.EventsPanel
 import com.example.ui.FriendsPanel
 import com.example.ui.GameEngineController
 import com.example.ui.GameViewModel
+import com.example.ui.GuestGameHostScreen
 import com.example.ui.InventoryPanel
+import com.example.ui.LoadingEntryScreen
 import com.example.ui.LobbyChromeOverlay
+import com.example.ui.MailPanel
 import com.example.ui.MatchHudOverlay
+import com.example.ui.MissionsPanel
 import com.example.ui.ModeSelectPanel
 import com.example.ui.SettingsPanel
 import com.example.ui.ShopPanel
 import com.example.ui.ThreeGameWebView
 import com.example.ui.WaitingRoomOverlay
+import com.example.ui.rememberUtcDailyCountdown
 import com.example.ui.signOutUser
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.GlassPanel
@@ -98,7 +106,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppRoot() {
+    val context = LocalContext.current
+    val localStore = remember { LocalGuestStore(context) }
+
+    var splashFinished by remember { mutableStateOf(false) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var playAsGuest by remember { mutableStateOf(false) }
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
@@ -107,18 +121,42 @@ private fun AppRoot() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    if (!splashFinished) {
+        LoadingEntryScreen(onFinished = { splashFinished = true })
+        return
+    }
+
     val user = currentUser
-    if (user == null) {
-        AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
-    } else {
+    if (user != null) {
         key(user.uid) {
-            GameHostScreen(currentUserId = user.uid)
+            GameHostScreen(currentUserId = user.uid, localStore = localStore)
         }
+    } else if (playAsGuest) {
+        GuestGameHostScreen(
+            localStore = localStore,
+            onGoogleLinked = {
+                currentUser = Firebase.auth.currentUser
+                playAsGuest = false
+            }
+        )
+    } else {
+        AuthScreen(
+            onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+                playAsGuest = false
+            },
+            onContinueWithoutGoogle = {
+                playAsGuest = true
+            }
+        )
     }
 }
 
 @Composable
-private fun GameHostScreen(currentUserId: String) {
+private fun GameHostScreen(
+    currentUserId: String,
+    localStore: LocalGuestStore
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -150,13 +188,15 @@ private fun GameHostScreen(currentUserId: String) {
     val toast by vm.toastMessage.collectAsStateWithLifecycle()
 
     var muted by remember { mutableStateOf(false) }
+    var canClaimDaily by remember(currentUserId) {
+        mutableStateOf(localStore.canClaimDailyToday(currentUserId))
+    }
 
     val profile = (profileUi as? UiState.Success)?.data ?: UserProfile(userId = currentUserId)
     val friends = (friendsUi as? UiState.Success)?.data ?: emptyList()
     val publicPlayers = (publicPlayersUi as? UiState.Success)?.data ?: emptyList()
     val openRooms = (publicRoomsUi as? UiState.Success)?.data ?: emptyList()
 
-    // Push lobby state changes live to Three.js WebView
     LaunchedEffect(
         screen,
         profile.selectedCharacterId,
@@ -186,7 +226,6 @@ private fun GameHostScreen(currentUserId: String) {
         }
     }
 
-    // Enter 3D Match when transitioning to MATCH_3D
     LaunchedEffect(screen, isTraining, activeRoom?.id) {
         if (screen == AppScreen.MATCH_3D) {
             val room = activeRoom
@@ -199,20 +238,18 @@ private fun GameHostScreen(currentUserId: String) {
                 planeAngleDeg = room?.planeAngleDeg ?: 28.0,
                 zoneCenterX = room?.zoneCenterX ?: 0.0,
                 zoneCenterZ = room?.zoneCenterZ ?: 0.0,
-                zoneRadius = room?.zoneRadius ?: 155.0,
+                zoneRadius = room?.zoneRadius ?: 160.0,
                 sensitivity = profile.sensitivity.toFloat()
             )
         }
     }
 
-    // Sync real remote players into Three.js match world
     LaunchedEffect(screen, roomPlayers, isTraining) {
         if (screen == AppScreen.MATCH_3D && !isTraining) {
             engineController.syncRemotePlayers(roomPlayers)
         }
     }
 
-    // Auto-clear toast
     LaunchedEffect(toast) {
         if (toast != null) {
             delay(2600L)
@@ -220,7 +257,6 @@ private fun GameHostScreen(currentUserId: String) {
         }
     }
 
-    // Back handling for secondary screens
     BackHandler(enabled = screen != AppScreen.LOBBY) {
         when (screen) {
             AppScreen.WAITING_ROOM, AppScreen.MATCH_3D -> {
@@ -232,7 +268,6 @@ private fun GameHostScreen(currentUserId: String) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // FULLSCREEN LIVE 3D THREE.JS ENGINE (always mounted behind menus & active in match!)
         ThreeGameWebView(
             controller = engineController,
             onHudUpdate = { vm.updateHudFromWeb(it) },
@@ -248,7 +283,6 @@ private fun GameHostScreen(currentUserId: String) {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Overlay HUD for Lobby + Submenus
         if (screen != AppScreen.MATCH_3D && screen != AppScreen.WAITING_ROOM) {
             LobbyChromeOverlay(
                 profile = profile,
@@ -275,7 +309,6 @@ private fun GameHostScreen(currentUserId: String) {
             )
         }
 
-        // Floating sub-menus on the right side
         when (screen) {
             AppScreen.SHOP -> ShopPanel(
                 profile = profile,
@@ -317,6 +350,39 @@ private fun GameHostScreen(currentUserId: String) {
                 onRemoveFriend = { vm.removeFriend(it) },
                 onClose = { vm.navigate(AppScreen.LOBBY) }
             )
+            AppScreen.EVENTS -> EventsPanel(
+                onOpenModeSelect = { vm.navigate(AppScreen.MODE_SELECT) },
+                onStartTraining = {
+                    vm.selectMode(GameModeOption.TRAINING)
+                    vm.startPlayFlow()
+                },
+                onClose = { vm.navigate(AppScreen.LOBBY) }
+            )
+            AppScreen.MISSIONS -> {
+                val dailyCountdown = rememberUtcDailyCountdown()
+                MissionsPanel(
+                    profile = profile,
+                    countdownText = dailyCountdown,
+                    canClaimDaily = canClaimDaily,
+                    onClaimDaily = {
+                        if (canClaimDaily) {
+                            vm.claimDailyReward {
+                                localStore.markDailyClaimedToday(currentUserId)
+                                canClaimDaily = false
+                                engineController.playUiClick()
+                            }
+                        }
+                    },
+                    onStartTraining = {
+                        vm.selectMode(GameModeOption.TRAINING)
+                        vm.startPlayFlow()
+                    },
+                    onClose = { vm.navigate(AppScreen.LOBBY) }
+                )
+            }
+            AppScreen.MAIL -> MailPanel(
+                onClose = { vm.navigate(AppScreen.LOBBY) }
+            )
             AppScreen.SETTINGS -> SettingsPanel(
                 profile = profile,
                 onSaveName = { vm.updateDisplayName(it) },
@@ -345,7 +411,7 @@ private fun GameHostScreen(currentUserId: String) {
                 onJoinRoom = { vm.joinExistingRoom(it) },
                 onSwitchTraining = {
                     vm.leaveWaitingOrMatch()
-                    vm.selectMode(com.example.data.GameModeOption.TRAINING)
+                    vm.selectMode(GameModeOption.TRAINING)
                     vm.startPlayFlow()
                 },
                 onLeave = {
@@ -362,8 +428,13 @@ private fun GameHostScreen(currentUserId: String) {
                 onFireChanged = { active -> engineController.setFiring(active) },
                 onToggleAim = { engineController.toggleAim() },
                 onToggleCrouch = { engineController.toggleCrouch() },
+                onToggleSprint = { active -> engineController.setSprintLock(active) },
+                onSwitchWeapon = { wId -> engineController.switchWeapon(wId) },
                 onJump = { engineController.jump() },
                 onReload = { engineController.reload() },
+                onThrowGrenade = { engineController.throwGrenade() },
+                onDeployGloo = { engineController.deployGlooWall() },
+                onUseMedkit = { engineController.useMedkit() },
                 onEject = { engineController.eject() },
                 onToggleMute = {
                     muted = !muted
@@ -377,7 +448,6 @@ private fun GameHostScreen(currentUserId: String) {
             AppScreen.LOBBY -> Unit
         }
 
-        // Transient Toast Feedback Banner
         AnimatedVisibility(
             visible = toast != null,
             enter = fadeIn(),

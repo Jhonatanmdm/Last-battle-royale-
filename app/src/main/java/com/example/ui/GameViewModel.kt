@@ -36,30 +36,59 @@ enum class AppScreen {
     ARSENAL,
     INVENTORY,
     FRIENDS,
+    EVENTS,
+    MISSIONS,
+    MAIL,
     SETTINGS,
     MODE_SELECT,
     WAITING_ROOM,
     MATCH_3D
 }
 
+data class RadarBlip(
+    val x: Float = 0f,
+    val z: Float = 0f,
+    val firing: Boolean = false
+)
+
 data class HudState(
     val hp: Int = 100,
-    val shield: Int = 50,
+    val shield: Int = 60,
     val ammo: Int = 30,
     val magSize: Int = 30,
     val reserveAmmo: Int = 120,
     val reloading: Boolean = false,
     val phase: String = "PLANE", // PLANE | DROPPING | GROUND | ELIMINATED
     val zoneDistance: Int = 0,
-    val zoneRadius: Int = 150,
+    val zoneRadius: Int = 160,
     val inZone: Boolean = true,
     val kills: Int = 0,
     val hits: Int = 0,
-    val aliveTargets: Int = 8,
+    val aliveTargets: Int = 12,
     val matchTimerSec: Int = 0,
     val muted: Boolean = false,
     val aiming: Boolean = false,
     val crouching: Boolean = false,
+    val sprintLocked: Boolean = false,
+    val selectedWeaponId: String = "ar_valkyrie",
+    val playerX: Float = 0f,
+    val playerZ: Float = 0f,
+    val playerYaw: Float = 0f,
+    val zoneCenterX: Float = 0f,
+    val zoneCenterZ: Float = 0f,
+    val radarBlips: List<RadarBlip> = emptyList(),
+    val killFeedText: String = "",
+    val killFeedCrit: Boolean = false,
+    val grenades: Int = 3,
+    val glooWalls: Int = 4,
+    val medkits: Int = 2,
+    val healing: Boolean = false,
+    val healProgress: Float = 0f,
+    val streakBanner: String = "",
+    val damageDirDeg: Float = -1f,
+    val airdropActive: Boolean = false,
+    val airdropX: Float = 0f,
+    val airdropZ: Float = 0f,
     val matchEnded: Boolean = false,
     val victory: Boolean = false
 )
@@ -292,14 +321,17 @@ class GameViewModel(
 
     fun equipCharacter(charId: String) {
         val profile = currentProfile() ?: return
-        if (charId !in profile.ownedCharacterIds) {
-            showToast("Desbloqueie este operador na Loja")
-            return
-        }
+        val validChars = listOf("chimpanski", "kaelen", "bonebruiser", "defiers_anthem")
+        val normalized = if (charId in validChars) charId else "chimpanski"
         viewModelScope.launch {
-            repository.updateProfileFields(mapOf("selectedCharacterId" to charId)).onSuccess {
-                repository.syncPublicPlayer(profile.copy(selectedCharacterId = charId), "LOBBY")
-                showToast("Operador equipado: ${GameCatalog.characterById(charId).name}")
+            repository.updateProfileFields(
+                mapOf(
+                    "selectedCharacterId" to normalized,
+                    "ownedCharacterIds" to validChars
+                )
+            ).onSuccess {
+                repository.syncPublicPlayer(profile.copy(selectedCharacterId = normalized), "LOBBY")
+                showToast("Operador equipado: ${GameCatalog.characterById(normalized).name}")
             }
         }
     }
@@ -444,6 +476,28 @@ class GameViewModel(
         val coins = if (won) 200 else 60
         viewModelScope.launch {
             repository.recordMatchResult(won, kills, coins)
+        }
+    }
+
+    fun claimDailyReward(onClaimed: () -> Unit) {
+        val profile = currentProfile() ?: return
+        val totalXp = profile.xp + 250L
+        val newLevel = profile.level + (totalXp / 1000L)
+        val newXp = totalXp % 1000L
+        val newCoins = profile.coins + 300L
+        viewModelScope.launch {
+            repository.updateProfileFields(
+                mapOf(
+                    "coins" to newCoins,
+                    "xp" to newXp,
+                    "level" to newLevel
+                )
+            ).onSuccess {
+                onClaimed()
+                showToast("Recompensa diária: +300 ouro e +250 XP!")
+            }.onFailure {
+                showToast("Falha ao resgatar recompensa diária")
+            }
         }
     }
 }

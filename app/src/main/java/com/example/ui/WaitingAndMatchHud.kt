@@ -27,11 +27,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VolumeOff
@@ -46,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,7 +62,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -81,7 +89,9 @@ import com.example.ui.theme.SlateElevated
 import com.example.ui.theme.SolarYellow
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 @Composable
 fun WaitingRoomOverlay(
@@ -133,7 +143,7 @@ fun WaitingRoomOverlay(
                                 color = AmberGold
                             )
                             Text(
-                                text = "Código: ${room?.roomCode ?: "..."}  •  Mapa: ${room?.mapName ?: "Ilha Solaris"}  •  ${players.size}/${room?.maxPlayers ?: 8} jogadores reais",
+                                text = "Código: ${room?.roomCode ?: "..."}  •  Mapa: ${room?.mapName ?: "Ilha Solaris"}  •  ${players.size}/${room?.maxPlayers ?: 8} jogadores online",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CyberCyan
                             )
@@ -210,12 +220,12 @@ fun WaitingRoomOverlay(
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(
-                                            text = "Buscando jogadores reais online...",
+                                            text = "Aguardando jogadores online...",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = CyberCyan
                                         )
                                         Text(
-                                            text = "Não inserimos bots falsos na partida online. Compartilhe o código ${room?.roomCode ?: ""} com amigos ou teste o mapa agora no Treino 3D Local.",
+                                            text = "Compartilhe o código ${room?.roomCode ?: ""} com amigos para jogar online, ou entre agora no modo BR com 11 bots inteligentes.",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextSecondary
                                         )
@@ -264,7 +274,7 @@ fun WaitingRoomOverlay(
                 }
             }
 
-            // Right: Other open real rooms + solo training shortcut
+            // Right: Other open rooms + BR com bots shortcut
             Surface(
                 modifier = Modifier
                     .weight(0.9f)
@@ -277,7 +287,7 @@ fun WaitingRoomOverlay(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Groups, null, tint = CyberCyan, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("SALAS ABERTAS REAIS", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("SALAS ABERTAS", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(
@@ -327,7 +337,7 @@ fun WaitingRoomOverlay(
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        Text("EXPLORAR ILHA (TREINO SOLO)", style = MaterialTheme.typography.labelLarge)
+                        Text("JOGAR BR COM BOTS (12)", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -345,12 +355,21 @@ fun MatchHudOverlay(
     onFireChanged: (Boolean) -> Unit,
     onToggleAim: () -> Unit,
     onToggleCrouch: () -> Unit,
+    onToggleSprint: (Boolean) -> Unit,
+    onSwitchWeapon: (String) -> Unit,
     onJump: () -> Unit,
     onReload: () -> Unit,
+    onThrowGrenade: () -> Unit = {},
+    onDeployGloo: () -> Unit = {},
+    onUseMedkit: () -> Unit = {},
     onEject: () -> Unit,
     onToggleMute: () -> Unit,
     onLeave: () -> Unit
 ) {
+    val activeWeaponName = remember(hud.selectedWeaponId, weaponName) {
+        GameCatalog.weaponById(hud.selectedWeaponId).name.ifEmpty { weaponName }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -363,48 +382,150 @@ fun MatchHudOverlay(
                 tight = hud.aiming,
                 modifier = Modifier.align(Alignment.Center)
             )
+            // Directional damage indicator arc around center crosshair
+            if (hud.damageDirDeg >= 0f) {
+                Canvas(
+                    modifier = Modifier
+                        .size(164.dp)
+                        .align(Alignment.Center)
+                ) {
+                    drawArc(
+                        color = CrimsonAlert.copy(alpha = 0.85f),
+                        startAngle = hud.damageDirDeg - 115f,
+                        sweepAngle = 50f,
+                        useCenter = false,
+                        topLeft = Offset(10f, 10f),
+                        size = Size(size.width - 20f, size.height - 20f),
+                        style = Stroke(width = 7f, cap = StrokeCap.Round)
+                    )
+                }
+            }
         }
 
-        // TOP BAR (Status badges + leave)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // KILL STREAK CELEBRATION BANNER
+        if (hud.streakBanner.isNotEmpty() && !hud.matchEnded) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 140.dp),
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xE67C2D12),
+                border = BorderStroke(1.5.dp, SolarYellow)
+            ) {
+                Text(
+                    text = hud.streakBanner,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.Black,
+                        fontSize = 20.sp,
+                        letterSpacing = 1.4.sp
+                    ),
+                    color = SolarYellow,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // HEALING CAST BAR
+        if (hud.healing && !hud.matchEnded) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 128.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xDD064E3B),
+                    border = BorderStroke(1.dp, EmeraldReady)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("USANDO KIT MÉDICO...", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black), color = EmeraldReady)
+                        Spacer(Modifier.height(4.dp))
+                        LinearProgressIndicator(
+                            progress = { hud.healProgress.coerceIn(0f, 1f) },
+                            color = EmeraldReady,
+                            trackColor = Color(0x33FFFFFF),
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+                        )
+                    }
+                }
+            }
+        }
+
+        // TOP-LEFT: Tactical Mini-Map Radar
+        if (!hud.matchEnded) {
+            TacticalMiniMap(
+                hud = hud,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+        }
+
+        // TOP-CENTER: Status badges + floating kill feed
+        Column(
+            modifier = Modifier.align(Alignment.TopCenter),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HudPill(if (isTraining) "TREINO SOLO" else "ONLINE", if (isTraining) CyberCyan else EmeraldReady)
-                HudPill(if (isTraining) "ALVOS: ${hud.aliveTargets}" else "VIVOS: ${hud.aliveTargets}", AmberGold)
+                HudPill(if (isTraining) "BR BOTS" else "ONLINE", if (isTraining) CyberCyan else EmeraldReady)
+                HudPill("VIVOS: ${hud.aliveTargets}", AmberGold)
                 HudPill("ELIMS: ${hud.kills}", MoltenOrange)
                 HudPill("ZONA: ${hud.zoneRadius}m", if (hud.inZone) CyberCyan else CrimsonAlert)
                 val mins = hud.matchTimerSec / 60
                 val secs = hud.matchTimerSec % 60
                 HudPill("%02d:%02d".format(mins, secs), TextPrimary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(shape = CircleShape, color = GlassPanel, border = BorderStroke(1.dp, BorderSubtle)) {
-                    IconButton(onClick = onToggleMute) {
-                        Icon(
-                            if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                            contentDescription = "Áudio",
-                            tint = if (muted) MoltenOrange else TextPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            if (hud.killFeedText.isNotEmpty() && !hud.matchEnded) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (hud.killFeedCrit) Color(0xD9991B1B) else Color(0xCC070A11),
+                    border = BorderStroke(1.dp, if (hud.killFeedCrit) AmberGold else BorderSubtle)
+                ) {
+                    Text(
+                        text = hud.killFeedText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            fontSize = 11.sp
+                        ),
+                        color = if (hud.killFeedCrit) SolarYellow else TextPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
                 }
-                Surface(shape = CircleShape, color = GlassPanel, border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.6f))) {
-                    IconButton(onClick = onLeave, modifier = Modifier.testTag("leave_match_button")) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ExitToApp,
-                            contentDescription = "Sair da partida",
-                            tint = CrimsonAlert,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+            }
+        }
+
+        // TOP-RIGHT: Audio mute + Leave match
+        Row(
+            modifier = Modifier.align(Alignment.TopEnd),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = CircleShape, color = GlassPanel, border = BorderStroke(1.dp, BorderSubtle)) {
+                IconButton(onClick = onToggleMute) {
+                    Icon(
+                        if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                        contentDescription = "Áudio",
+                        tint = if (muted) MoltenOrange else TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Surface(shape = CircleShape, color = GlassPanel, border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.6f))) {
+                IconButton(onClick = onLeave, modifier = Modifier.testTag("leave_match_button")) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = "Sair da partida",
+                        tint = CrimsonAlert,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -455,13 +576,13 @@ fun MatchHudOverlay(
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 48.dp),
+                    .padding(top = 56.dp),
                 shape = RoundedCornerShape(6.dp),
                 color = GlassPanel,
                 border = BorderStroke(1.dp, BorderCyan)
             ) {
                 Text(
-                    text = "PARAQUEDAS ABERTO • Use o joystick para direcionar o pouso",
+                    text = "PARAQUEDAS ABERTO • Direcione o pouso com o joystick",
                     style = MaterialTheme.typography.labelSmall,
                     color = CyberCyan,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -469,59 +590,132 @@ fun MatchHudOverlay(
             }
         }
 
-        // LEFT VIRTUAL JOYSTICK (for dropping & ground movement)
+        // LEFT: Sprint Lock + Left Fire Button (Free Fire style) + Virtual Joystick
         if ((hud.phase == "GROUND" || hud.phase == "DROPPING") && !hud.matchEnded) {
-            VirtualJoystick(
-                onMove = onJoystick,
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 10.dp)
-            )
+                    .padding(start = 8.dp, bottom = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (hud.phase == "GROUND") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CombatIconCircle(
+                            icon = Icons.Filled.DirectionsRun,
+                            desc = "Correr automático",
+                            active = hud.sprintLocked,
+                            accent = EmeraldReady,
+                            onClick = { onToggleSprint(!hud.sprintLocked) }
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(Brush.radialGradient(listOf(MoltenOrange.copy(alpha = 0.85f), Color(0xCC991B1B))))
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            onFireChanged(true)
+                                            tryAwaitRelease()
+                                            onFireChanged(false)
+                                        }
+                                    )
+                                }
+                                .testTag("left_fire_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.Whatshot, contentDescription = "Atirar esquerdo", tint = ObsidianDeep, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+                VirtualJoystick(onMove = onJoystick)
+            }
         }
 
-        // BOTTOM-CENTER: HP, Shield & Ammo
+        // BOTTOM-CENTER: HP, Shield, Ammo + Quick 4-Weapon Switcher
         if (hud.phase == "GROUND" && !hud.matchEnded) {
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .width(230.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = GlassPanel,
-                border = BorderStroke(1.dp, BorderSubtle)
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(weaponName, style = MaterialTheme.typography.labelSmall, color = AmberGold)
-                        Text(
-                            text = if (hud.reloading) "RECARREGANDO..." else "${hud.ammo} / ${hud.reserveAmmo}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (hud.ammo <= 5) CrimsonAlert else TextPrimary
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GameCatalog.weapons.forEach { w ->
+                        val active = w.id == hud.selectedWeaponId
+                        val shortName = when (w.id) {
+                            "ar_valkyrie" -> "VX-47"
+                            "smg_pulse" -> "K-9"
+                            "dmr_solaris" -> "S-12"
+                            else -> "T-8"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onSwitchWeapon(w.id) }
+                                .testTag("weapon_tab_${w.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (active) AmberGold else GlassPanel,
+                                border = BorderStroke(1.dp, if (active) Color.White else BorderSubtle),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shortName,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Black, fontSize = 10.sp),
+                                        color = if (active) ObsidianDeep else TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier.width(236.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = GlassPanel,
+                    border = BorderStroke(1.dp, BorderSubtle)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(activeWeaponName, style = MaterialTheme.typography.labelSmall, color = AmberGold)
+                            Text(
+                                text = if (hud.reloading) "RECARREGANDO..." else "${hud.ammo} / ${hud.reserveAmmo}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (hud.ammo <= 5) CrimsonAlert else TextPrimary
+                            )
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        LinearProgressIndicator(
+                            progress = { (hud.shield / 100f).coerceIn(0f, 1f) },
+                            color = CyberCyan,
+                            trackColor = Color(0x33FFFFFF),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        LinearProgressIndicator(
+                            progress = { (hud.hp / 100f).coerceIn(0f, 1f) },
+                            color = if (hud.hp > 35) EmeraldReady else CrimsonAlert,
+                            trackColor = Color(0x33FFFFFF),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { (hud.shield / 100f).coerceIn(0f, 1f) },
-                        color = CyberCyan,
-                        trackColor = Color(0x33FFFFFF),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    LinearProgressIndicator(
-                        progress = { (hud.hp / 100f).coerceIn(0f, 1f) },
-                        color = if (hud.hp > 35) EmeraldReady else CrimsonAlert,
-                        trackColor = Color(0x33FFFFFF),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                    )
                 }
             }
         }
@@ -531,12 +725,67 @@ fun MatchHudOverlay(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 10.dp, bottom = 8.dp)
+                    .padding(end = 8.dp, bottom = 6.dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Row 1: Tactical consumables (Gelo + Medkit + Grenade)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(contentAlignment = Alignment.TopEnd, modifier = Modifier.testTag("deploy_gloo_button")) {
+                            CombatIconCircle(
+                                icon = Icons.Filled.AcUnit,
+                                desc = "Lançar parede de gelo",
+                                active = hud.glooWalls > 0,
+                                accent = if (hud.glooWalls > 0) CyberCyan else TextSecondary,
+                                onClick = onDeployGloo
+                            )
+                            Surface(shape = CircleShape, color = if (hud.glooWalls > 0) CyberCyan else SlateElevated) {
+                                Text(
+                                    "${hud.glooWalls}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                                    color = ObsidianDeep,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            CombatIconCircle(
+                                icon = Icons.Filled.MedicalServices,
+                                desc = "Usar kit médico",
+                                active = hud.healing,
+                                accent = if (hud.medkits > 0) EmeraldReady else TextSecondary,
+                                onClick = onUseMedkit
+                            )
+                            Surface(shape = CircleShape, color = if (hud.medkits > 0) EmeraldReady else SlateElevated) {
+                                Text(
+                                    "${hud.medkits}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                                    color = ObsidianDeep,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            CombatIconCircle(
+                                icon = Icons.Filled.LocalFireDepartment,
+                                desc = "Lançar granada",
+                                active = false,
+                                accent = if (hud.grenades > 0) MoltenOrange else TextSecondary,
+                                onClick = onThrowGrenade
+                            )
+                            Surface(shape = CircleShape, color = if (hud.grenades > 0) MoltenOrange else SlateElevated) {
+                                Text(
+                                    "${hud.grenades}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                                    color = ObsidianDeep,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                    // Row 2: Movement & ADS
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CombatIconCircle(
                             icon = Icons.Filled.Shield,
@@ -560,6 +809,7 @@ fun MatchHudOverlay(
                             onClick = onToggleAim
                         )
                     }
+                    // Row 3: Reload + Big Fire Trigger
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -574,7 +824,7 @@ fun MatchHudOverlay(
                         // Big hold-to-fire trigger
                         Box(
                             modifier = Modifier
-                                .size(78.dp)
+                                .size(82.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.radialGradient(listOf(MoltenOrange, Color(0xFFB91C1C)))
@@ -596,7 +846,7 @@ fun MatchHudOverlay(
                                     Icons.Filled.Whatshot,
                                     contentDescription = "Atirar",
                                     tint = ObsidianDeep,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(32.dp)
                                 )
                                 Text(
                                     "FOGO",
@@ -631,7 +881,7 @@ fun MatchHudOverlay(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = if (hud.victory) "VITÓRIA!" else "ELIMINADO",
+                            text = if (hud.victory) "VITÓRIA! BOOYAH!" else "ELIMINADO",
                             style = MaterialTheme.typography.displayLarge,
                             color = if (hud.victory) AmberGold else CrimsonAlert
                         )
@@ -657,6 +907,115 @@ fun MatchHudOverlay(
 }
 
 @Composable
+private fun TacticalMiniMap(hud: HudState, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.size(86.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xBB070A11),
+        border = BorderStroke(1.dp, if (hud.inZone) CyberCyan.copy(alpha = 0.65f) else CrimsonAlert)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val scale = w / 340f
+
+            // Subtle radar crosshairs, range rings & connected district roads
+            drawCircle(Color(0x2822D3EE), radius = w * 0.44f, center = Offset(cx, cy), style = Stroke(1f))
+            drawCircle(Color(0x2022D3EE), radius = w * 0.24f, center = Offset(cx, cy), style = Stroke(1f))
+            drawLine(Color(0x22FFFFFF), Offset(cx, 0f), Offset(cx, h), strokeWidth = 1f)
+            drawLine(Color(0x22FFFFFF), Offset(0f, cy), Offset(w, cy), strokeWidth = 1f)
+
+            // Highway lines matching world.js roads across Base Solaris (0,0), Solstice Mill (0,-86), Arena Solaris (-86,20), Mirante Villa (72,-46), Porto Apex (72,42) & Píer Sul (0,82)
+            val roadColor = Color(0x55CBD5E1)
+            drawLine(roadColor, Offset(cx, cy - 10f * scale), Offset(cx, cy - 64f * scale), strokeWidth = 1.4f)
+            drawLine(roadColor, Offset(cx + 12f * scale, cy + 6f * scale), Offset(cx + 62f * scale, cy + 36f * scale), strokeWidth = 1.4f)
+            drawLine(roadColor, Offset(cx + 14f * scale, cy - 10f * scale), Offset(cx + 58f * scale, cy - 36f * scale), strokeWidth = 1.4f)
+            drawLine(roadColor, Offset(cx, cy + 12f * scale), Offset(cx, cy + 74f * scale), strokeWidth = 1.4f)
+            drawLine(roadColor, Offset(cx - 14f * scale, cy + 4f * scale), Offset(cx - 56f * scale, cy + 16f * scale), strokeWidth = 1.4f)
+            drawLine(roadColor, Offset(cx + 72f * scale, cy - 26f * scale), Offset(cx + 72f * scale, cy + 24f * scale), strokeWidth = 1.1f)
+            drawLine(roadColor, Offset(cx + 26f * scale, cy - 78f * scale), Offset(cx + 56f * scale, cy - 54f * scale), strokeWidth = 1.1f)
+
+            // District compound footprint dots
+            val poiColor = Color(0xAA94A3B8)
+            drawCircle(poiColor, radius = 2.6f, center = Offset(cx, cy)) // Base Solaris
+            drawCircle(poiColor, radius = 3.5f, center = Offset(cx, cy - 86f * scale)) // Solstice Mill
+            drawCircle(poiColor, radius = 4.0f, center = Offset(cx - 86f * scale, cy + 20f * scale)) // Arena Solaris
+            drawCircle(poiColor, radius = 2.6f, center = Offset(cx + 72f * scale, cy - 46f * scale)) // Mirante Villa
+            drawCircle(poiColor, radius = 2.8f, center = Offset(cx + 72f * scale, cy + 42f * scale)) // Porto Apex
+            drawCircle(poiColor, radius = 2.1f, center = Offset(cx, cy + 82f * scale)) // Píer Sul
+
+            // Safe zone circle
+            val zx = cx + hud.zoneCenterX * scale
+            val zy = cy + hud.zoneCenterZ * scale
+            drawCircle(
+                color = if (hud.inZone) CyberCyan.copy(alpha = 0.7f) else CrimsonAlert,
+                radius = (hud.zoneRadius * scale).coerceAtLeast(4f),
+                center = Offset(zx, zy),
+                style = Stroke(width = 2f)
+            )
+
+            // Airdrop golden diamond beacon on minimap
+            if (hud.airdropActive) {
+                val ax = (cx + hud.airdropX * scale).coerceIn(5f, w - 5f)
+                val ay = (cy + hud.airdropZ * scale).coerceIn(5f, h - 5f)
+                val diamond = Path().apply {
+                    moveTo(ax, ay - 5f)
+                    lineTo(ax + 5f, ay)
+                    lineTo(ax, ay + 5f)
+                    lineTo(ax - 5f, ay)
+                    close()
+                }
+                drawPath(diamond, color = SolarYellow)
+            }
+
+            // Enemy blips
+            hud.radarBlips.forEach { b ->
+                val bx = (cx + b.x * scale).coerceIn(4f, w - 4f)
+                val by = (cy + b.z * scale).coerceIn(4f, h - 4f)
+                drawCircle(
+                    color = if (b.firing) CrimsonAlert else MoltenOrange,
+                    radius = if (b.firing) 4.2f else 2.8f,
+                    center = Offset(bx, by)
+                )
+            }
+
+            // Player FOV cone + arrow
+            val px = (cx + hud.playerX * scale).coerceIn(5f, w - 5f)
+            val py = (cy + hud.playerZ * scale).coerceIn(5f, h - 5f)
+            val angle = hud.playerYaw
+            val fx = -sin(angle)
+            val fz = -cos(angle)
+            val rx = cos(angle)
+            val rz = -sin(angle)
+            val fov = Path().apply {
+                moveTo(px, py)
+                lineTo(px + fx * 18f + rx * 10f, py + fz * 18f + rz * 10f)
+                lineTo(px + fx * 18f - rx * 10f, py + fz * 18f - rz * 10f)
+                close()
+            }
+            drawPath(fov, color = EmeraldReady.copy(alpha = 0.22f))
+            val arrow = Path().apply {
+                moveTo(px + fx * 6f, py + fz * 6f)
+                lineTo(px - fx * 4f + rx * 4f, py - fz * 4f + rz * 4f)
+                lineTo(px - fx * 4f - rx * 4f, py - fz * 4f - rz * 4f)
+                close()
+            }
+            drawPath(arrow, color = EmeraldReady)
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            Text(
+                "N",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                color = AmberGold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 1.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun HudPill(text: String, color: Color) {
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -667,7 +1026,7 @@ private fun HudPill(text: String, color: Color) {
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
         )
     }
 }

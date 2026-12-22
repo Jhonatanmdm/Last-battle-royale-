@@ -210,10 +210,10 @@ class GameRepository(
                     "wins" to 0L,
                     "matchesPlayed" to 0L,
                     "eliminations" to 0L,
-                    "selectedCharacterId" to "kaelen",
+                    "selectedCharacterId" to "chimpanski",
                     "selectedWeaponId" to "ar_valkyrie",
                     "selectedWeaponSkinId" to "skin_default",
-                    "ownedCharacterIds" to listOf("kaelen"),
+                    "ownedCharacterIds" to listOf("chimpanski", "kaelen", "bonebruiser", "defiers_anthem"),
                     "ownedSkinIds" to listOf("skin_default"),
                     "graphicsQuality" to "HIGH",
                     "masterVolume" to 0.85,
@@ -316,7 +316,7 @@ class GameRepository(
                     "friendUid" to player.userId,
                     "displayName" to player.displayName.take(32).ifBlank { "Operador" },
                     "callsign" to player.callsign.take(16).ifBlank { "LBR000" },
-                    "characterId" to player.characterId.take(40).ifBlank { "kaelen" },
+                    "characterId" to player.characterId.take(40).ifBlank { "chimpanski" },
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -392,7 +392,7 @@ class GameRepository(
                     "planeAngleDeg" to Random.nextDouble(0.0, 360.0),
                     "zoneCenterX" to Random.nextDouble(-25.0, 25.0),
                     "zoneCenterZ" to Random.nextDouble(-25.0, 25.0),
-                    "zoneRadius" to 150.0,
+                    "zoneRadius" to 160.0,
                     "countdownEndsMs" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()

@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PersonAdd
@@ -54,11 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.FriendEntry
 import com.example.data.GameCatalog
 import com.example.data.GameModeOption
@@ -87,6 +93,7 @@ private fun RightSideDrawerFrame(
     subtitle: String,
     onClose: () -> Unit,
     widthDp: Int = 340,
+    bgResId: Int = R.drawable.img_lobby_bg,
     content: @Composable () -> Unit
 ) {
     Box(
@@ -102,39 +109,56 @@ private fun RightSideDrawerFrame(
                 .fillMaxHeight(),
             shape = RoundedCornerShape(12.dp),
             color = GlassPanel,
-            border = BorderStroke(1.dp, BorderAmber)
+            border = BorderStroke(1.5.dp, BorderAmber)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(CarbonBase)
-                        .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = AmberGold
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                    }
-                    IconButton(onClick = onClose, modifier = Modifier.testTag("close_panel_button")) {
-                        Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = TextPrimary)
-                    }
-                }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(id = bgResId),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp)
-                ) {
-                    content()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xDA070E1E), Color(0xEC081224))
+                            )
+                        )
+                )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CarbonBase.copy(alpha = 0.88f))
+                            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = AmberGold
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        IconButton(onClick = onClose, modifier = Modifier.testTag("close_panel_button")) {
+                            Icon(Icons.Filled.Close, contentDescription = "Fechar", tint = TextPrimary)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp)
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -153,7 +177,7 @@ fun ShopPanel(
     onBuyOrEquip: (ShopItemDef) -> Unit,
     onClose: () -> Unit
 ) {
-    RightSideDrawerFrame("LOJA TÁTICA", "Skins e operadores originais", onClose, 360) {
+    RightSideDrawerFrame("LOJA TÁTICA", "Visuais de arma originais", onClose, 360, bgResId = R.drawable.img_loading_hero) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 8.dp)
@@ -239,16 +263,15 @@ fun CharactersPanel(
     onGoShop: () -> Unit,
     onClose: () -> Unit
 ) {
-    RightSideDrawerFrame("PERSONAGENS", "Visualize em tempo real no pedestal 3D", onClose) {
+    RightSideDrawerFrame("PERSONAGENS (${GameCatalog.characters.size})", "Toque para trocar no pedestal 3D", onClose, bgResId = R.drawable.img_loading_hero) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(GameCatalog.characters, key = { it.id }) { ch ->
-                val owned = ch.id in profile.ownedCharacterIds
-                val equipped = ch.id == profile.selectedCharacterId
+                val equipped = ch.id == GameCatalog.characterById(profile.selectedCharacterId).id
                 val accent = parseHex(ch.accentHex)
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = SlateElevated,
-                    border = BorderStroke(1.dp, if (equipped) accent else BorderSubtle)
+                    border = BorderStroke(1.5.dp, if (equipped) accent else BorderSubtle)
                 ) {
                     Row(
                         modifier = Modifier
@@ -275,26 +298,18 @@ fun CharactersPanel(
                             Text("${ch.role} • ${ch.rarity}", style = MaterialTheme.typography.labelSmall, color = accent)
                             Text(ch.perk, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                         }
-                        if (owned) {
-                            Button(
-                                onClick = { onEquip(ch.id) },
-                                enabled = !equipped,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = ObsidianDeep
-                                ),
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Text(if (equipped) "ATIVO" else "USAR", style = MaterialTheme.typography.labelLarge)
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = onGoShop,
-                                border = BorderStroke(1.dp, AmberGold),
-                                modifier = Modifier.height(48.dp)
-                            ) {
-                                Text("LOJA", color = AmberGold, style = MaterialTheme.typography.labelLarge)
-                            }
+                        Button(
+                            onClick = { onEquip(ch.id) },
+                            enabled = !equipped,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = accent,
+                                contentColor = ObsidianDeep,
+                                disabledContainerColor = accent.copy(alpha = 0.35f),
+                                disabledContentColor = TextPrimary
+                            ),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(if (equipped) "ATIVO" else "USAR", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -309,7 +324,7 @@ fun ArsenalPanel(
     onEquipWeapon: (String) -> Unit,
     onClose: () -> Unit
 ) {
-    RightSideDrawerFrame("ARSENAL 3D", "Modelo GLB em rotação no centro", onClose, 355) {
+    RightSideDrawerFrame("ARSENAL 3D", "Gire sua arma 3D no centro", onClose, 355, bgResId = R.drawable.img_entry_keyart) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(GameCatalog.weapons, key = { it.id }) { w ->
                 val equipped = w.id == profile.selectedWeaponId
@@ -440,10 +455,10 @@ fun InventoryPanel(
             }
             item {
                 Spacer(Modifier.height(4.dp))
-                Text("OPERADORES DESBLOQUEADOS", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text("PERSONAGENS DISPONÍVEIS (${GameCatalog.characters.size})", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = profile.ownedCharacterIds.joinToString(" • ") { GameCatalog.characterById(it).name },
+                    text = GameCatalog.characters.joinToString(" • ") { it.name },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary
                 )
@@ -474,13 +489,43 @@ private fun MiniStatCard(label: String, value: String, color: Color, modifier: M
 fun FriendsPanel(
     friends: List<FriendEntry>,
     discoverablePlayers: List<PublicPlayer>,
+    isGuest: Boolean = false,
+    onLinkGoogle: () -> Unit = {},
     onAddFriend: (PublicPlayer) -> Unit,
     onRemoveFriend: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val friendIds = remember(friends) { friends.map { it.friendUid }.toSet() }
-    RightSideDrawerFrame("AMIGOS ONLINE", "Jogadores reais autenticados", onClose, 365) {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    RightSideDrawerFrame("AMIGOS ONLINE", if (isGuest) "Entre com Google para social" else "Jogadores reais autenticados", onClose, 365) {
+        if (isGuest) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = SlateElevated,
+                border = BorderStroke(1.dp, AmberGold)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.CloudUpload, null, tint = AmberGold, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("CONTA CONVIDADO", style = MaterialTheme.typography.titleMedium, color = AmberGold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Você pode continuar jogando normalmente sem conta Google. Para adicionar amigos reais e salvar seu progresso na nuvem, entre com Google.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = onLinkGoogle,
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianDeep),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("ENTRAR COM GOOGLE", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black))
+                    }
+                }
+            }
+        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("SEUS AMIGOS (${friends.size})", style = MaterialTheme.typography.labelLarge, color = AmberGold)
             }
@@ -586,6 +631,8 @@ fun FriendsPanel(
 @Composable
 fun SettingsPanel(
     profile: UserProfile,
+    isGuest: Boolean = false,
+    onLinkGoogle: () -> Unit = {},
     onSaveName: (String) -> Unit,
     onSaveSettings: (String, Float, Float, Boolean) -> Unit,
     onClose: () -> Unit
@@ -598,6 +645,32 @@ fun SettingsPanel(
 
     RightSideDrawerFrame("CONFIGURAÇÕES", "Áudio, câmera e gráficos", onClose, 360) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (isGuest) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xCC2B1D06),
+                        border = BorderStroke(1.dp, AmberGold)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text("SALVE SEU PROGRESSO", style = MaterialTheme.typography.labelLarge, color = AmberGold)
+                            Text(
+                                "Você está jogando sem Google. Vincule sua conta quando quiser para não perder skins, moedas e nível.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Button(
+                                onClick = onLinkGoogle,
+                                colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianDeep),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Text("VINCULAR CONTA GOOGLE", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Black))
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 OutlinedTextField(
                     value = nameInput,
@@ -684,7 +757,7 @@ fun ModeSelectPanel(
     onSelect: (GameModeOption) -> Unit,
     onClose: () -> Unit
 ) {
-    RightSideDrawerFrame("MODOS DE JOGO", "Online real ou treino 3D solo", onClose, 370) {
+    RightSideDrawerFrame("MODOS DE JOGO", "Online real ou treino 3D solo", onClose, 370, bgResId = R.drawable.img_map_solaris) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(GameModeOption.entries, key = { it.id }) { m ->
                 val active = m == selected
